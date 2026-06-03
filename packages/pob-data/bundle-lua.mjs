@@ -71,7 +71,7 @@ addDirSync(join(pobRoot, "src/Data"), "src/Data");
 
 // TreeData/ - only tree.lua files per version (skip 265MB of images)
 console.log("  src/TreeData/ (tree.lua only)...");
-for (const ver of ["0_1", "0_2", "0_3", "0_4"]) {
+for (const ver of ["0_1", "0_2", "0_3", "0_4", "0_5"]) {
   addFile(join(pobRoot, `src/TreeData/${ver}/tree.lua`), `src/TreeData/${ver}/tree.lua`);
 }
 addFile(join(pobRoot, "src/TreeData/legion/tree-legion.lua"), "src/TreeData/legion/tree-legion.lua");

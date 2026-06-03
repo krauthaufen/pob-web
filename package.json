@@ -10,7 +10,10 @@
     "dev": "npm -w packages/web run dev",
     "build": "npm -w packages/web run build",
     "build:wasm": "npm -w packages/lua-wasm run build",
-    "bundle:lua": "node packages/pob-data/bundle-lua.mjs"
+    "bundle:lua": "node packages/pob-data/bundle-lua.mjs",
+    "extract:tree": "node packages/pob-data/extract-tree.mjs",
+    "convert:sprites": "node packages/pob-data/convert-sprites.mjs",
+    "data:update": "npm run bundle:lua && npm run extract:tree && npm run convert:sprites"
   },
   "dependencies": {
     "@gpu-tex-enc/bc": "^1.0.11",

@@ -16,7 +16,7 @@ import sharp from "sharp";
 import { decodeBC7 } from "./bc7-decode.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TREE_VERSION = "0_4";
+const TREE_VERSION = "0_5";
 const treeDir = join(__dirname, "..", "..", "vendor", "PathOfBuilding-PoE2", "src", "TreeData", TREE_VERSION);
 const outDir = join(__dirname, "..", "web", "public", "data", "sprites");
 const treeJson = JSON.parse(readFileSync(join(__dirname, "..", "web", "public", "data", "tree.json"), "utf8"));
