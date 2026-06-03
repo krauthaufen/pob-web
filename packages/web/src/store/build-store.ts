@@ -100,6 +100,13 @@ interface BuildState {
   // Skills
   selectedSkillGroup: number;
 
+  // Source character (for snapshot save)
+  sourceCharacter: string | null;
+  snapshotName: string | null;
+
+  // Snapshot save state
+  snapshotSaving: boolean;
+
   // Passive tree
   allocatedNodes: Set<number>;
   hoveredNode: number | null;
@@ -131,6 +138,9 @@ interface BuildState {
   toggleNode: (nodeId: number) => void;
   setAllocatedNodes: (nodes: number[]) => void;
   setHoveredNode: (nodeId: number | null) => void;
+  setSourceCharacter: (name: string | null) => void;
+  setSnapshotName: (name: string | null) => void;
+  setSnapshotSaving: (saving: boolean) => void;
   focusNode: (nodeHash: number) => void;
   resetViewport: () => void;
   reset: () => void;
@@ -172,6 +182,9 @@ export const useBuildStore = create<BuildState>((set) => ({
   selectedSkillGroup: 1,
   allocatedNodes: new Set(),
   hoveredNode: null,
+  sourceCharacter: null,
+  snapshotName: null,
+  snapshotSaving: false,
   focusNodeHash: null,
   viewportResetCounter: 0,
 
@@ -214,6 +227,9 @@ export const useBuildStore = create<BuildState>((set) => ({
   setAvailableSupports: (availableSupports) => set({ availableSupports }),
   setNodeCounts: (passivesUsed, ascendancyUsed, weaponSet1Used, weaponSet2Used) => set({ passivesUsed, ascendancyUsed, weaponSet1Used, weaponSet2Used }),
   setSelectedSkillGroup: (selectedSkillGroup) => set({ selectedSkillGroup }),
+  setSourceCharacter: (sourceCharacter) => set({ sourceCharacter }),
+  setSnapshotName: (snapshotName) => set({ snapshotName }),
+  setSnapshotSaving: (snapshotSaving) => set({ snapshotSaving }),
 
   toggleNode: (nodeId) =>
     set((state) => {
@@ -260,5 +276,8 @@ export const useBuildStore = create<BuildState>((set) => ({
       allocatedNodes: new Set(),
       hoveredNode: null,
       focusNodeHash: null,
+      sourceCharacter: null,
+      snapshotName: null,
+      snapshotSaving: false,
     }),
 }));

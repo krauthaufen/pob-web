@@ -119,6 +119,8 @@ export function processTree(data: TreeData, activeAscendancy?: string): {
     if (!node.name && !node.isAscendancyStart && !node.isJewelSocket && node.classStartIndex == null && !(node.classesStart && node.classesStart.length > 0)) continue;
 
     const type = getNodeType(node);
+    const group = node.group != null ? data.groups[node.group - 1] : null;
+    const oRadius = (node.orbit != null ? orbitRadii[node.orbit] : 0) ?? 0;
 
     nodes.set(id, {
       id,
@@ -132,6 +134,9 @@ export function processTree(data: TreeData, activeAscendancy?: string): {
       ascendancy: node.ascendancyName,
       connections: (node.connections ?? []).map(c => String(c.id)),
       size: getNodeSize(type),
+      groupX: group?.x ?? pos.x,
+      groupY: group?.y ?? pos.y,
+      orbitRadius: oRadius,
       nodeOverlay: normalizeOverlay(node.nodeOverlay),
       unlockConstraint: node.unlockConstraint,
     });

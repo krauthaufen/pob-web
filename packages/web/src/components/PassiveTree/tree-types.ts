@@ -90,6 +90,9 @@ export interface ProcessedNode {
   ascendancy?: string;
   connections: string[];
   size: number; // render radius
+  groupX: number;
+  groupY: number;
+  orbitRadius: number;
   nodeOverlay?: { alloc: string; path: string; unalloc: string };
   unlockConstraint?: { ascendancy: string; nodes: number[] };
 }

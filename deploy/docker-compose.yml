@@ -41,8 +41,20 @@ services:
     networks:
       - internal
 
+  snapshots:
+    build: ./api
+    container_name: pob-snapshots
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - snapshots-data:/app/data
+    networks:
+      - internal
+
 volumes:
   haste-data:
+  snapshots-data:
 
 networks:
   web:
