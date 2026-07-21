@@ -467,7 +467,7 @@ export function App() {
           <div className="flex-1 overflow-y-auto">
             {sidePanel === "import" ? <ImportPanel /> :
              sidePanel === "stats" ? <StatsPanel /> :
-             sidePanel === "skills" ? <SkillsPanel calcClient={calcClientRef.current} /> :
+             sidePanel === "skills" ? <SkillsPanel calcClient={calcClientRef.current} onSkillChange={() => setHeatmapData(null)} /> :
              sidePanel === "gems" ? <GemsPanel calcClient={calcClientRef.current} /> :
              sidePanel === "defence" ? <DefencePanel /> :
              sidePanel === "items" ? <InventoryPanel calcClient={calcClientRef.current} /> :
@@ -818,7 +818,7 @@ export function App() {
             <div className="flex-1 overflow-y-auto">
               {sidePanel === "import" ? <ImportPanel /> :
                sidePanel === "stats" ? <StatsPanel /> :
-               sidePanel === "skills" ? <SkillsPanel calcClient={calcClientRef.current} /> :
+               sidePanel === "skills" ? <SkillsPanel calcClient={calcClientRef.current} onSkillChange={() => setHeatmapData(null)} /> :
                sidePanel === "gems" ? <GemsPanel calcClient={calcClientRef.current} /> :
                sidePanel === "defence" ? <DefencePanel /> :
                sidePanel === "items" ? <InventoryPanel calcClient={calcClientRef.current} /> :

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/stamp-sw.mjs",
+    "build:deploy": "vite build && node scripts/stamp-sw.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

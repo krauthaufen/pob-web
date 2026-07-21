@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "npm -w packages/web run dev",
     "build": "npm -w packages/web run build",
+    "build:deploy": "npm -w packages/web run build:deploy",
     "build:wasm": "npm -w packages/lua-wasm run build",
     "bundle:lua": "node packages/pob-data/bundle-lua.mjs",
     "extract:tree": "node packages/pob-data/extract-tree.mjs",

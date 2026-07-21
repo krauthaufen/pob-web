@@ -71,9 +71,12 @@ function CalcSectionView({ section }: { section: CalcSection }) {
 
 interface SkillsPanelProps {
   calcClient?: CalcClient | null;
+  /** Called after the active skill (or skill part) changes, so callers can
+   *  invalidate skill-dependent derived data such as the node-power heatmap. */
+  onSkillChange?: () => void;
 }
 
-export function SkillsPanel({ calcClient }: SkillsPanelProps) {
+export function SkillsPanel({ calcClient, onSkillChange }: SkillsPanelProps) {
   const { skillsData, build, calcStatus, calcDisplay, selectedSkillGroup, setSelectedSkillGroup } = useBuildStore();
   const [mainStats, setMainStats] = useState<MainSkillStats | null>(null);
   const [skillDps, setSkillDps] = useState<SkillDpsEntry[]>([]);
@@ -99,12 +102,13 @@ export function SkillsPanel({ calcClient }: SkillsPanelProps) {
     try {
       await calcClient.switchMainSkill(index);
       await refreshAll(calcClient);
+      onSkillChange?.();
     } catch (e) {
       console.error("[PoB] Switch skill failed:", e);
     } finally {
       setSwitching(false);
     }
-  }, [calcClient, switching, setSelectedSkillGroup]);
+  }, [calcClient, switching, setSelectedSkillGroup, onSkillChange]);
 
   const switchPart = useCallback(async (partIndex: number) => {
     if (!calcClient || switching) return;
@@ -113,12 +117,13 @@ export function SkillsPanel({ calcClient }: SkillsPanelProps) {
     try {
       await calcClient.switchSkillPart(partIndex);
       await refreshAll(calcClient);
+      onSkillChange?.();
     } catch (e) {
       console.error("[PoB] Switch skill part failed:", e);
     } finally {
       setSwitching(false);
     }
-  }, [calcClient, switching]);
+  }, [calcClient, switching, onSkillChange]);
 
   if (!build) {
     return (
