@@ -114,6 +114,65 @@ end
 `;
 
 /**
+ * Lua 5.1 / LuaJIT `string.gsub` replacement-string semantics.
+ *
+ * PoB targets LuaJIT. In Lua 5.1 a '%' followed by a non-digit in a
+ * REPLACEMENT string is emitted as that bare character; Lua 5.2 instead raises
+ * "invalid use of '%' in replacement string". TradeHelpers.lua builds
+ * replacements containing "%+" and "%?" (it is assembling a pattern), which is
+ * fine on LuaJIT but fatal for us — and since ImportTab requires TradeHelpers,
+ * it took down Build:Init entirely (no tabs created at all).
+ *
+ * We pre-normalise string replacements the way 5.1 would: "%%" and "%<digit>"
+ * keep their meaning, any other "%x" collapses to "x".
+ */
+export const GSUB_COMPAT_SHIM = `
+do
+  local rawgsub = string.gsub
+  local function normalizeRepl(repl)
+    if not string.find(repl, "%%", 1, true) then return repl end
+    local out, i, n = {}, 1, #repl
+    while i <= n do
+      local c = string.sub(repl, i, i)
+      if c == "%" then
+        local nxt = string.sub(repl, i + 1, i + 1)
+        if nxt == "" then
+          -- trailing '%' : Lua 5.1 emits nothing further
+          out[#out + 1] = "%%"
+          i = i + 1
+        elseif nxt == "%" or string.match(nxt, "%d") then
+          out[#out + 1] = c .. nxt
+          i = i + 2
+        else
+          -- 5.1 behaviour: drop the '%', keep the character literally.
+          -- Escape it if it is itself special in a replacement.
+          out[#out + 1] = (nxt == "%") and "%%" or nxt
+          i = i + 2
+        end
+      else
+        out[#out + 1] = c
+        i = i + 1
+      end
+    end
+    return table.concat(out)
+  end
+  local function compatgsub(s, pat, repl, n)
+    if type(repl) == "string" then
+      return rawgsub(s, pat, normalizeRepl(repl), n)
+    end
+    return rawgsub(s, pat, repl, n)
+  end
+  string.gsub = compatgsub
+  -- keep the string metatable's method table in sync (s:gsub(...))
+  local mt = getmetatable("")
+  if mt and mt.__index and mt.__index ~= string then
+    mt.__index.gsub = compatgsub
+  end
+end
+`;
+
+/**
  * All shims combined, in the order they must be applied.
  */
-export const ALL_SHIMS = JIT_SHIM + BIT_SHIM + UTF8_SHIM;
+// GSUB_COMPAT before UTF8 so lua-utf8's delegated gsub is the compat version.
+export const ALL_SHIMS = JIT_SHIM + BIT_SHIM + GSUB_COMPAT_SHIM + UTF8_SHIM;
