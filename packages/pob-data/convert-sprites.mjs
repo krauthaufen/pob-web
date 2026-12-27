@@ -16,7 +16,7 @@ import sharp from "sharp";
 import { decodeBC7 } from "./bc7-decode.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TREE_VERSION = "0_5";
+const TREE_VERSION = "1_0";
 const treeDir = join(__dirname, "..", "..", "vendor", "PathOfBuilding-PoE2", "src", "TreeData", TREE_VERSION);
 const outDir = join(__dirname, "..", "web", "public", "data", "sprites");
 const treeJson = JSON.parse(readFileSync(join(__dirname, "..", "web", "public", "data", "tree.json"), "utf8"));
@@ -231,6 +231,20 @@ async function convertSpriteSheet(ddsFilename) {
   return meta;
 }
 
+/** The ascendancy art is far larger than the site draws it: smaller copies under fixed names. */
+async function shrinkAscendancyArt() {
+  for (const [size, by, name] of [["1500_1500", 6, "250_250"], ["4008_4008", 4, "1000_1000"]]) {
+    const from = join(outDir, `ascendancy-background_${size}_BC7`);
+    const to = `ascendancy-background_${name}_BC7`;
+    const meta = JSON.parse(readFileSync(from + ".json", "utf8"));
+    const small = (v) => v / by;
+    const sprites = Object.fromEntries(Object.entries(meta.sprites).map(([k, r]) => [k, { x: small(r.x), y: small(r.y), w: small(r.w), h: small(r.h) }]));
+    await sharp(from + ".png").resize(small(meta.width), small(meta.height)).png().toFile(join(outDir, to + ".png"));
+    writeFileSync(join(outDir, to + ".json"), JSON.stringify({ ...meta, sheet: to + ".png", cellW: small(meta.cellW), cellH: small(meta.cellH), width: small(meta.width), height: small(meta.height), sprites }));
+    console.log(`  ${to}: ${Object.keys(sprites).length} named, from ${size}`);
+  }
+}
+
 async function main() {
   console.log("Converting DDS sprite sheets to PNG atlases...\n");
 
@@ -248,6 +262,12 @@ async function main() {
   }
 
   writeFileSync(join(outDir, "_sprites.json"), JSON.stringify(allMeta, null, 2));
+  // which sheets to load, for the site: without the greyed-out copies, the Legion art and the
+  // sheets of ornaments
+  const sheets = Object.values(allMeta).map((m) => m.sheet.replace(/\.png$/, "")).filter((n) =>
+    n.startsWith("skills_") || n.startsWith("jewel-sockets_") || (n.startsWith("group-background_") && Object.keys(allMeta[n + ".dds.zst"].sprites).some((s) => /frame/i.test(s))));
+  writeFileSync(join(outDir, "_tree-sheets.json"), JSON.stringify(sheets));
+  await shrinkAscendancyArt();
   console.log(`\nDone! ${Object.keys(allMeta).length} sheets converted.`);
 
   // Copy PNG orbit ring files directly

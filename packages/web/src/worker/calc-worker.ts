@@ -379,6 +379,19 @@ function pobWebGetStats(jsonArg)
   return dkjson.encode(stats)
 end
 
+-- PoB works the main skill out with a weapon set it can be used with, whichever set is the
+-- active one; buffs usable with both belong to the active set and would not count for it.
+function holdMainSkillsWeapons()
+  local env = build.calcsTab and build.calcsTab.mainEnv
+  local set = build.itemsTab and build.itemsTab.activeItemSet
+  if env and env.weaponSet and set and set.weaponSet ~= env.weaponSet then
+    set.weaponSet = env.weaponSet
+    build.modFlag = true
+    build.buildFlag = true
+    pcall(runCallback, "OnFrame")
+  end
+end
+
 function pobWebGetSkillsData(jsonArg)
   if not build then
     return dkjson.encode({ error = "no build loaded" })
@@ -413,7 +426,7 @@ function pobWebGetSkillsData(jsonArg)
 
     local function setWeaponSet(useWS2)
       if itemsTab and itemsTab.activeItemSet then
-        itemsTab.activeItemSet.useSecondWeaponSet = useWS2
+        itemsTab.activeItemSet.weaponSet = useWS2 and 2 or 1
         build.buildFlag = true
         build.modFlag = true
       end
@@ -446,10 +459,11 @@ function pobWebGetSkillsData(jsonArg)
     build.modFlag = true
     build.buildFlag = true
     pcall(runCallback, "OnFrame")
+    holdMainSkillsWeapons()
   end
 
   local output = build.calcsTab and build.calcsTab.mainOutput
-  local ws2 = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet or false
+  local ws2 = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.weaponSet == 2
   local result = {
     mainSocketGroup = build.mainSocketGroup or 1,
     fullDps = output and (output.FullDPS or output.CombinedDPS) or 0,
@@ -615,7 +629,7 @@ function pobWebSwitchMainSkill(jsonArg)
     local minionDps = o and o.Minion and o.Minion.TotalDPS or 0
     if dps == 0 and minionDps == 0 then
       -- Try the other weapon set
-      itemsTab.activeItemSet.useSecondWeaponSet = not itemsTab.activeItemSet.useSecondWeaponSet
+      itemsTab.activeItemSet.weaponSet = itemsTab.activeItemSet.weaponSet == 2 and 1 or 2
       build.modFlag = true
       build.buildFlag = true
       pcall(runCallback, "OnFrame")
@@ -624,13 +638,14 @@ function pobWebSwitchMainSkill(jsonArg)
       local minionDps2 = o2 and o2.Minion and o2.Minion.TotalDPS or 0
       if dps2 == 0 and minionDps2 == 0 then
         -- Neither set works, revert
-        itemsTab.activeItemSet.useSecondWeaponSet = not itemsTab.activeItemSet.useSecondWeaponSet
+        itemsTab.activeItemSet.weaponSet = itemsTab.activeItemSet.weaponSet == 2 and 1 or 2
         build.modFlag = true
         build.buildFlag = true
         pcall(runCallback, "OnFrame")
       end
     end
   end
+  holdMainSkillsWeapons()
 
   -- Return updated main skill stats
   local output = build.calcsTab and build.calcsTab.mainOutput
@@ -731,7 +746,7 @@ function pobWebSwitchMainSkill(jsonArg)
     end
   end
 
-  local ws2 = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet or false
+  local ws2 = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.weaponSet == 2
   return dkjson.encode({
     stats = stats,
     fullDps = output.FullDPS or output.CombinedDPS or 0,
@@ -2047,7 +2062,7 @@ function pobWebAddCustomItem(jsonArg)
     return dkjson.encode({ success = false, error = "no item text provided" })
   end
 
-  local ok, newItem = pcall(new, "Item", args.rawText)
+  local ok, newItem = pcall(function() return new("Item"):Item(args.rawText) end)
   if not ok or not newItem then
     return dkjson.encode({ success = false, error = "failed to create item: " .. tostring(newItem) })
   end

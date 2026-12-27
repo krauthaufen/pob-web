@@ -1,0 +1,232 @@
+--- a/src/lparser.c
++++ b/src/lparser.c
+@@ -55,6 +55,7 @@
+ */
+ static void statement (LexState *ls);
+ static void expr (LexState *ls, expdesc *v);
++static BinOpr getbinopr (int op);
+ 
+ 
+ static void anchor_token (LexState *ls) {
+@@ -456,6 +457,19 @@
+   findgotos(ls, &ls->dyd->label.arr[l]);
+ }
+ 
++
++/*
++** PoB syntax: `continue' is a goto to a label at the end of the loop's body
++** (its name can't be written, so it is never confused with the program's own)
++*/
++#define CONTINUELABEL	"(continue)"
++
++static void continuelabel (LexState *ls) {
++  TString *n = luaS_new(ls->L, CONTINUELABEL);
++  int l = newlabelentry(ls, &ls->dyd->label, n, 0, ls->fs->pc);
++  findgotos(ls, &ls->dyd->label.arr[l]);
++}
++
+ /*
+ ** generates an error for an undefined 'goto'; choose appropriate
+ ** message when label name is a reserved word (which can only be 'break')
+@@ -807,6 +821,36 @@
+ }
+ 
+ 
++static void lambda (LexState *ls, expdesc *e) {
++  /* PoB syntax: lambda -> `|' [ NAME { `,' NAME } ] `|' `->' expr */
++  FuncState new_fs;
++  BlockCnt bl;
++  expdesc r;
++  int nparams = 0;
++  new_fs.f = addprototype(ls);
++  new_fs.f->linedefined = ls->linenumber;
++  open_func(ls, &new_fs, &bl);
++  checknext(ls, '|');
++  if (ls->t.token != '|') {
++    do {
++      new_localvar(ls, str_checkname(ls));
++      nparams++;
++    } while (testnext(ls, ','));
++  }
++  adjustlocalvars(ls, nparams);
++  new_fs.f->numparams = cast_byte(new_fs.nactvar);
++  luaK_reserveregs(&new_fs, new_fs.nactvar);
++  checknext(ls, '|');
++  checknext(ls, '-');
++  checknext(ls, '>');
++  expr(ls, &r);
++  luaK_ret(&new_fs, luaK_exp2anyreg(&new_fs, &r), 1);
++  new_fs.f->lastlinedefined = ls->linenumber;
++  codeclosure(ls, e);
++  close_func(ls);
++}
++
++
+ static int explist (LexState *ls, expdesc *v) {
+   /* explist -> expr { `,' expr } */
+   int n = 1;  /* at least one expression */
+@@ -901,8 +945,24 @@
+        primaryexp { '.' NAME | '[' exp ']' | ':' NAME funcargs | funcargs } */
+   FuncState *fs = ls->fs;
+   int line = ls->linenumber;
++  int ifnil = NO_JUMP;  /* PoB syntax: jumps of `?.' over the rest of the chain */
+   primaryexp(ls, v);
+   for (;;) {
++    if (ls->t.token == '?' && luaX_lookahead(ls) == '.') {
++      /* `?.' NAME, `?.' `[' exp `]', `?.' `:' NAME funcargs, `?.' funcargs:
++         nil if what is before it is nil, and then nothing after it is evaluated */
++      expdesc nil;
++      int k;
++      luaK_exp2nextreg(fs, v);
++      init_exp(&nil, VNIL, 0);
++      k = luaK_exp2RK(fs, &nil);
++      luaK_codeABC(fs, OP_EQ, 1, v->u.info, k);
++      luaK_concat(fs, &ifnil, luaK_jump(fs));
++      fs->freereg = v->u.info + 1;
++      luaX_next(ls);  /* skip `?' */
++      if (luaX_lookahead(ls) != TK_NAME)
++        luaX_next(ls);  /* skip `.', which NAME alone needs */
++    }
+     switch (ls->t.token) {
+       case '.': {  /* fieldsel */
+         fieldsel(ls, v);
+@@ -928,7 +988,13 @@
+         funcargs(ls, v, line);
+         break;
+       }
+-      default: return;
++      default: {
++        if (ifnil != NO_JUMP) {  /* the value goes where the nil already is */
++          luaK_exp2nextreg(fs, v);
++          luaK_patchtohere(fs, ifnil);
++        }
++        return;
++      }
+     }
+   }
+ }
+@@ -975,6 +1041,10 @@
+       body(ls, v, 0, ls->linenumber);
+       return;
+     }
++    case '|': {  /* PoB syntax */
++      lambda(ls, v);
++      return;
++    }
+     default: {
+       suffixedexp(ls, v);
+       return;
+@@ -1242,6 +1312,7 @@
+   enterblock(fs, &bl, 1);
+   checknext(ls, TK_DO);
+   block(ls);
++  continuelabel(ls);
+   luaK_jumpto(fs, whileinit);
+   check_match(ls, TK_END, TK_WHILE, line);
+   leaveblock(fs);
+@@ -1259,6 +1330,7 @@
+   enterblock(fs, &bl2, 0);  /* scope block */
+   luaX_next(ls);  /* skip REPEAT */
+   statlist(ls);
++  continuelabel(ls);
+   check_match(ls, TK_UNTIL, TK_REPEAT, line);
+   condexit = cond(ls);  /* read condition (inside scope block) */
+   if (bl2.upval)  /* upvalues? */
+@@ -1292,6 +1364,7 @@
+   adjustlocalvars(ls, nvars);
+   luaK_reserveregs(fs, nvars);
+   block(ls);
++  continuelabel(ls);
+   leaveblock(fs);  /* end of scope for declared variables */
+   luaK_patchtohere(fs, prep);
+   if (isnum)  /* numeric for? */
+@@ -1477,6 +1550,58 @@
+ }
+ 
+ 
++static int iscompound (int t) {
++  return t == '+' || t == '-' || t == '*' || t == '/' || t == '%' ||
++         t == '^' || t == TK_CONCAT;
++}
++
++
++static void compoundassign (LexState *ls, expdesc *v) {
++  /* PoB syntax: stat -> suffixedexp op `=' expr
++     (table and key on the left are evaluated once) */
++  FuncState *fs = ls->fs;
++  int line = ls->linenumber;
++  BinOpr op = getbinopr(ls->t.token);
++  expdesc e1, e2;
++  check_condition(ls, vkisvar(v->k), "syntax error");
++  luaX_next(ls);
++  checknext(ls, '=');
++  e1 = *v;
++  if (v->k == VINDEXED) {  /* read it, keep the registers for the store */
++    e1.u.info = luaK_codeABC(fs, v->u.ind.vt == VLOCAL ? OP_GETTABLE
++                                                       : OP_GETTABUP,
++                             0, v->u.ind.t, v->u.ind.idx);
++    e1.k = VRELOCABLE;
++    luaK_exp2nextreg(fs, &e1);
++  }
++  luaK_infix(fs, op, &e1);
++  expr(ls, &e2);
++  luaK_posfix(fs, op, &e1, &e2, line);
++  luaK_storevar(fs, v, &e1);
++}
++
++
++static int iscontinue (LexState *ls) {
++  /* PoB syntax: `continue' alone, not a variable or a call of that name */
++  int next;
++  if (ls->t.token != TK_NAME ||
++      strcmp(getstr(ls->t.seminfo.ts), "continue") != 0) return 0;
++  next = luaX_lookahead(ls);
++  return next == ';' || next == TK_NAME || next == TK_EOS ||
++         next == TK_DBCOLON || (next >= TK_AND && next <= TK_WHILE);
++}
++
++
++static int isconst (LexState *ls) {
++  /* PoB syntax: `const NAME' and `const function' (read as `local') */
++  int next;
++  if (ls->t.token != TK_NAME ||
++      strcmp(getstr(ls->t.seminfo.ts), "const") != 0) return 0;
++  next = luaX_lookahead(ls);
++  return next == TK_NAME || next == TK_FUNCTION;
++}
++
++
+ static void exprstat (LexState *ls) {
+   /* stat -> func | assignment */
+   FuncState *fs = ls->fs;
+@@ -1486,6 +1611,8 @@
+     v.prev = NULL;
+     assignment(ls, &v, 1);
+   }
++  else if (iscompound(ls->t.token))
++    compoundassign(ls, &v.v);
+   else {  /* stat -> func */
+     check_condition(ls, v.v.k == VCALL, "syntax error");
+     SETARG_C(getcode(fs, &v.v), 1);  /* call statement uses no results */
+@@ -1584,6 +1711,21 @@
+       break;
+     }
+     default: {  /* stat -> func | assignment */
++      if (iscontinue(ls)) {
++        int pc = luaK_jump(ls->fs);
++        luaX_next(ls);
++        findlabel(ls, newlabelentry(ls, &ls->dyd->gt,
++                      luaS_new(ls->L, CONTINUELABEL), line, pc));
++        break;
++      }
++      if (isconst(ls)) {
++        luaX_next(ls);
++        if (testnext(ls, TK_FUNCTION))
++          localfunc(ls);
++        else
++          localstat(ls);
++        break;
++      }
+       exprstat(ls);
+       break;
+     }

@@ -1,6 +1,6 @@
 // Builds Lua 5.2.4 + bridge.c to WASM via Emscripten
 import { execSync } from "child_process";
-import { existsSync, mkdirSync } from "fs";
+import { existsSync, mkdirSync, copyFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -17,6 +17,14 @@ if (!existsSync(luaSrc)) {
 
 mkdirSync(distDir, { recursive: true });
 
+// PoB (since 0.28) is written for a LuaJIT with extended syntax: `x += e`, `a?.b`, `const`,
+// `continue`, `|x| -> e`. src/pob-syntax.patch teaches the parser what PoB uses; the
+// downloaded source stays as it is.
+const buildDir = join(pkgDir, "build");
+mkdirSync(buildDir, { recursive: true });
+copyFileSync(join(luaSrc, "lparser.c"), join(buildDir, "lparser.c"));
+execSync(`patch "${join(buildDir, "lparser.c")}" "${join(pkgDir, "src", "pob-syntax.patch")}"`, { stdio: "inherit" });
+
 // All Lua .c files except lua.c (standalone interpreter) and luac.c (compiler)
 const luaCFiles = [
   "lapi.c", "lcode.c", "lctype.c", "ldebug.c", "ldo.c", "ldump.c",
@@ -26,7 +34,7 @@ const luaCFiles = [
   "lauxlib.c", "lbaselib.c", "lbitlib.c", "lcorolib.c", "ldblib.c",
   "liolib.c", "lmathlib.c", "loadlib.c", "loslib.c", "lstrlib.c",
   "ltablib.c", "linit.c",
-].map(f => join(luaSrc, f));
+].map(f => join(f === "lparser.c" ? buildDir : luaSrc, f));
 
 const allSources = [...luaCFiles, bridgeSrc].join(" ");
 
@@ -63,6 +71,8 @@ const cmd = [
   "-sINITIAL_MEMORY=33554432",
   "-sSTACK_SIZE=1048576",
   "-sUSE_ZLIB=1",
+  // newer Emscripten leaves out the options nobody names (Node scripts pass the binary themselves)
+  "-sINCOMING_MODULE_JS_API=wasmBinary,locateFile,print,printErr",
   "--no-entry",
 ].join(" ");
 

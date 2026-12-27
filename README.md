@@ -87,7 +87,7 @@ npm install
 Build the data files (one-time, requires PoB submodule):
 
 ```bash
-source ~/emsdk/emsdk_env.sh   # activate Emscripten
+source ~/tools/emsdk/emsdk_env.sh   # activate Emscripten
 npm run build:wasm             # compile Lua to WASM
 npm run bundle:lua             # bundle PoB Lua files
 node packages/pob-data/convert-sprites.mjs  # convert tree sprites

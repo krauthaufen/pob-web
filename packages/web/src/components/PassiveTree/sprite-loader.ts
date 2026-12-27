@@ -50,22 +50,14 @@ export function getSpriteTexture(atlas: SpriteAtlas, spriteName: string): Textur
   return tex;
 }
 
-/** Load essential atlases for rendering the tree */
+/** Loads the atlases for rendering the tree: `_tree-sheets.json` (from convert-sprites.mjs) names
+ *  the sheets with frames, icons and jewels, whose cell sizes change with the game's patches. */
 export async function loadTreeAtlases(): Promise<Record<string, SpriteAtlas>> {
+  const resp = await fetch(`${BASE}_tree-sheets.json`);
+  const sheets: string[] = resp.ok ? await resp.json() : [];
   const names = [
-    // Node frames
-    "group-background_104_104_BC7",
-    "group-background_152_156_BC7",
-    "group-background_220_224_BC7",
-    // Skill icons — 128x128 has passive tree icons (329), 64x64 is active skill icons
-    "skills_128_128_BC1",
-    "skills_64_64_BC1",
-    // Jewel sockets
-    "jewel-sockets_152_156_BC7",
-    // Ascendancy node frames
-    "group-background_160_164_BC7",
-    "group-background_208_208_BC7",
-    // Tree background (290KB)
+    ...sheets,
+    // Tree background (290KB; PoB has none since the 1.0 tree, this is the 0.x one)
     "background_1024_1024_BC7",
     // Ascendancy backgrounds (downsampled)
     "ascendancy-background_1000_1000_BC7",
@@ -80,6 +72,14 @@ export async function loadTreeAtlases(): Promise<Record<string, SpriteAtlas>> {
   return atlases;
 }
 
+/** The sprite of that name, from whichever sheet of a kind (the start of its file name) has it. */
+function findSprite(atlases: Record<string, SpriteAtlas>, kind: string, name: string): Texture | null {
+  for (const [sheet, atlas] of Object.entries(atlases)) {
+    if (sheet.startsWith(kind) && atlas.sprites[name]) return getSpriteTexture(atlas, name);
+  }
+  return null;
+}
+
 export type NodeType = "normal" | "notable" | "keystone" | "jewel" | "mastery" | "classStart" | "ascendancyStart";
 
 /** Get frame texture for a node */
@@ -88,29 +88,13 @@ export function getFrameTexture(
   nodeType: NodeType,
   allocated: boolean,
 ): Texture | null {
+  const frame = (on: string, off: string) => findSprite(atlases, "group-background_", allocated ? on : off);
   switch (nodeType) {
-    case "normal": {
-      const atlas = atlases["group-background_104_104_BC7"];
-      if (!atlas) return null;
-      return getSpriteTexture(atlas, allocated ? "PSSkillFrameActive" : "PSSkillFrame");
-    }
-    case "notable": {
-      const atlas = atlases["group-background_152_156_BC7"];
-      if (!atlas) return null;
-      return getSpriteTexture(atlas, allocated ? "NotableFrameAllocated" : "NotableFrameUnallocated");
-    }
-    case "keystone": {
-      const atlas = atlases["group-background_220_224_BC7"];
-      if (!atlas) return null;
-      return getSpriteTexture(atlas, allocated ? "KeystoneFrameAllocated" : "KeystoneFrameUnallocated");
-    }
-    case "jewel": {
-      const atlas = atlases["group-background_152_156_BC7"];
-      if (!atlas) return null;
-      return getSpriteTexture(atlas, allocated ? "JewelFrameAllocated" : "JewelFrameUnallocated");
-    }
-    default:
-      return null;
+    case "normal": return frame("PSSkillFrameActive", "PSSkillFrame");
+    case "notable": return frame("NotableFrameAllocated", "NotableFrameUnallocated");
+    case "keystone": return frame("KeystoneFrameAllocated", "KeystoneFrameUnallocated");
+    case "jewel": return frame("JewelFrameAllocated", "JewelFrameUnallocated");
+    default: return null;
   }
 }
 
@@ -120,19 +104,7 @@ export function getAscFrameTexture(
   overlay: { alloc: string; path: string; unalloc: string },
   allocated: boolean,
 ): Texture | null {
-  const name = allocated ? overlay.alloc : overlay.unalloc;
-  // Small frames are in 160 atlas, large in 208
-  const smallAtlas = atlases["group-background_160_164_BC7"];
-  if (smallAtlas) {
-    const tex = getSpriteTexture(smallAtlas, name);
-    if (tex) return tex;
-  }
-  const largeAtlas = atlases["group-background_208_208_BC7"];
-  if (largeAtlas) {
-    const tex = getSpriteTexture(largeAtlas, name);
-    if (tex) return tex;
-  }
-  return null;
+  return findSprite(atlases, "group-background_", allocated ? overlay.alloc : overlay.unalloc);
 }
 
 /** Get jewel socket texture by jewel name from the jewel-sockets atlas.
@@ -142,16 +114,8 @@ export function getJewelTexture(
   jewelName: string,
   baseName?: string,
 ): Texture | null {
-  const atlas = atlases["jewel-sockets_152_156_BC7"];
-  if (!atlas) return null;
-  // Try exact item name first (works for unique jewels like "Controlled Metamorphosis")
-  const tex = getSpriteTexture(atlas, jewelName);
-  if (tex) return tex;
-  // Fall back to base type name (e.g. "Ruby", "Diamond", "Time-Lost Sapphire")
-  if (baseName) {
-    return getSpriteTexture(atlas, baseName);
-  }
-  return null;
+  // Exact item name first (unique jewels like "Controlled Metamorphosis"), then the base type
+  return findSprite(atlases, "jewel-sockets_", jewelName) ?? (baseName ? findSprite(atlases, "jewel-sockets_", baseName) : null);
 }
 
 /** Get skill icon texture for a node (single atlas for both states, dimmed via node alpha) */
@@ -162,17 +126,5 @@ export function getIconTexture(
 ): Texture | null {
   if (!iconPath) return null;
 
-  // 128x128 has passive tree icons, 64x64 has active skill icons
-  const primary = atlases["skills_128_128_BC1"];
-  if (primary) {
-    const tex = getSpriteTexture(primary, iconPath);
-    if (tex) return tex;
-  }
-  const fallback = atlases["skills_64_64_BC1"];
-  if (fallback) {
-    const tex = getSpriteTexture(fallback, iconPath);
-    if (tex) return tex;
-  }
-
-  return null;
+  return findSprite(atlases, "skills_", iconPath);
 }

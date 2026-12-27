@@ -6,13 +6,13 @@
 npm install                  # install all workspace deps
 npm run dev                  # start Vite dev server (localhost:5173)
 npm run build                # production build → packages/web/dist/
-npm run build:wasm           # compile Lua → WASM (needs `source ~/emsdk/emsdk_env.sh`)
+npm run build:wasm           # compile Lua → WASM (needs `source ~/tools/emsdk/emsdk_env.sh`)
 npm run bundle:lua           # bundle PoB Lua files → public/data/pob-lua.json
 ```
 
 One-time data setup (requires PoB submodule + Emscripten):
 ```bash
-source ~/emsdk/emsdk_env.sh
+source ~/tools/emsdk/emsdk_env.sh
 npm run build:wasm
 npm run bundle:lua
 node packages/pob-data/convert-sprites.mjs
@@ -27,6 +27,16 @@ cd packages/web && npx vite build
 rsync -a --delete packages/web/dist/ tatooine:/home/schorsch/docker/pob/dist/
 ```
 No container restart needed — nginx serves from a Docker volume.
+
+## Command line
+
+`node tools/pob.mjs`: PoB's numbers for a character and what changes do to them, see `tools/README.md`.
+
+## Updating PoB
+
+1. Check out the release in `vendor/PathOfBuilding-PoE2`; a new tree version goes into `bundle-lua.mjs` and `TREE_VERSION` in `convert-sprites.mjs`.
+2. `npm run data:update` (4 minutes).
+3. `node tools/pob.mjs <build>` boots the engine and prints a build, without a browser. "syntax error": PoB is written for its own LuaJIT, whose extra syntax (`+=`, `?.`, `const`, `continue`, `|x| -> e`) our Lua knows from `packages/lua-wasm/src/pob-syntax.patch`; extend that, `npm run build:wasm`, copy `packages/lua-wasm/dist/lua.*` to `packages/web/wasm/`.
 
 ## Architecture
 
